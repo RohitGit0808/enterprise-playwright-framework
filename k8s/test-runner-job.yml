@@ -1,0 +1,98 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: playwright-test-run
+  namespace: playwright-tests
+  labels:
+    app.kubernetes.io/name: playwright-tests
+    app.kubernetes.io/component: test-runner
+    app.kubernetes.io/version: "1.0.0"
+spec:
+  # Retain job pods for 1 hour after completion for log inspection
+  ttlSecondsAfterFinished: 3600
+  backoffLimit: 1
+  template:
+    metadata:
+      labels:
+        app: playwright-tests
+        job-name: playwright-test-run
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: playwright-runner
+          image: your-registry/enterprise-playwright-framework:latest
+          imagePullPolicy: Always
+          args: ["--project=chromium", "--reporter=html,json,allure-playwright"]
+          envFrom:
+            - configMapRef:
+                name: playwright-config
+            - secretRef:
+                name: playwright-secrets
+          resources:
+            requests:
+              memory: "2Gi"
+              cpu: "1"
+            limits:
+              memory: "4Gi"
+              cpu: "2"
+          volumeMounts:
+            - name: test-results
+              mountPath: /app/test-results
+            - name: allure-results
+              mountPath: /app/allure-results
+      volumes:
+        - name: test-results
+          emptyDir: {}
+        - name: allure-results
+          emptyDir: {}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+
+---
+# ── Parallel sharded job for large test suites ────────────────────────────────
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: playwright-sharded-run
+  namespace: playwright-tests
+spec:
+  completions: 4
+  parallelism: 4
+  completionMode: Indexed
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      restartPolicy: Never
+      initContainers:
+        - name: compute-shard
+          image: busybox
+          command:
+            - sh
+            - -c
+            - echo "Shard $((JOB_COMPLETION_INDEX + 1))/4" > /tmp/shard-info
+          env:
+            - name: JOB_COMPLETION_INDEX
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.annotations['batch.kubernetes.io/job-completion-index']
+      containers:
+        - name: playwright-shard
+          image: your-registry/enterprise-playwright-framework:latest
+          command: ["npx", "playwright", "test"]
+          args:
+            - "--shard=$(cat /tmp/shard-info | awk '{print $2}')"
+            - "--reporter=blob"
+          envFrom:
+            - configMapRef:
+                name: playwright-config
+            - secretRef:
+                name: playwright-secrets
+          resources:
+            requests:
+              memory: "1Gi"
+              cpu: "500m"
+            limits:
+              memory: "2Gi"
+              cpu: "1"

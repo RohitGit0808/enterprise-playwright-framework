@@ -1,0 +1,33 @@
+node_modules/
+dist/
+
+# Test artifacts
+test-results/
+playwright-report/
+allure-results/
+allure-report/
+.auth/
+
+# Environment files (never commit real credentials)
+.env
+.env.local
+.env.staging
+.env.production
+
+# OS artifacts
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+
+# IDE
+.idea/
+.vscode/
+*.code-workspace
+
+# Logs
+*.log
+npm-debug.log*
+
+# TypeScript build
+*.tsbuildinfo

@@ -1,0 +1,81 @@
+version: "3.9"
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Enterprise Playwright Framework — Docker Compose
+# Usage:
+#   Run all tests:            docker compose up
+#   Run smoke tests:          docker compose run --rm playwright-smoke
+#   Run specific browser:     docker compose run --rm playwright-chrome
+#   View HTML report:         docker compose --profile report up allure
+# ─────────────────────────────────────────────────────────────────────────────
+
+x-base-test: &base-test
+  build:
+    context: ..
+    dockerfile: docker/Dockerfile
+  environment:
+    - TEST_ENV=${TEST_ENV:-staging}
+    - BASE_URL=${BASE_URL:-https://www.saucedemo.com}
+    - TEST_PASSWORD=${TEST_PASSWORD:-secret_sauce}
+    - STANDARD_USER=${STANDARD_USER:-standard_user}
+    - CI=true
+  volumes:
+    - ../test-results:/app/test-results
+    - ../playwright-report:/app/playwright-report
+    - ../allure-results:/app/allure-results
+  networks:
+    - playwright-net
+
+services:
+  # ── Run all tests (default) ──────────────────────────────────────────────
+  playwright:
+    <<: *base-test
+    container_name: playwright-all
+    command: ["--reporter=html,allure-playwright,json"]
+
+  # ── Smoke tests only ─────────────────────────────────────────────────────
+  playwright-smoke:
+    <<: *base-test
+    container_name: playwright-smoke
+    command: ["--grep", "@smoke", "--project=chromium", "--reporter=html,line"]
+
+  # ── Cross-browser: Chromium ───────────────────────────────────────────────
+  playwright-chrome:
+    <<: *base-test
+    container_name: playwright-chrome
+    command: ["--project=chromium", "--reporter=html,allure-playwright"]
+
+  # ── Cross-browser: Firefox ────────────────────────────────────────────────
+  playwright-firefox:
+    <<: *base-test
+    container_name: playwright-firefox
+    command: ["--project=firefox", "--reporter=html,allure-playwright"]
+
+  # ── Cross-browser: WebKit ─────────────────────────────────────────────────
+  playwright-webkit:
+    <<: *base-test
+    container_name: playwright-webkit
+    command: ["--project=webkit", "--reporter=html,allure-playwright"]
+
+  # ── Allure report server ──────────────────────────────────────────────────
+  allure:
+    image: frankescobar/allure-docker-service:latest
+    profiles: ["report"]
+    container_name: allure-report
+    environment:
+      CHECK_RESULTS_EVERY_SECONDS: 5
+      KEEP_HISTORY: 10
+    volumes:
+      - ../allure-results:/app/allure-results
+      - allure-report:/app/default-reports
+    ports:
+      - "5050:5050"
+    networks:
+      - playwright-net
+
+volumes:
+  allure-report:
+
+networks:
+  playwright-net:
+    driver: bridge

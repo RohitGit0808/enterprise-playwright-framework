@@ -1,0 +1,17 @@
+version: "3.9"
+
+# Override for CI — no volume mounts, strict resource limits, exit on failure
+services:
+  playwright:
+    environment:
+      - CI=true
+      - TEST_ENV=${TEST_ENV:-staging}
+      - BASE_URL=${BASE_URL:-https://www.saucedemo.com}
+      - TEST_PASSWORD=${TEST_PASSWORD:-secret_sauce}
+    volumes: []
+    deploy:
+      resources:
+        limits:
+          cpus: "2"
+          memory: 4G
+    restart: "no"

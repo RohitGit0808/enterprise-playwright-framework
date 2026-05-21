@@ -1,0 +1,240 @@
+name: CI — Playwright Test Suite
+
+on:
+  push:
+    branches: [main, develop, "release/**"]
+  pull_request:
+    branches: [main, develop]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target environment"
+        required: true
+        default: "staging"
+        type: choice
+        options: [staging, production]
+      test_tag:
+        description: "Test tag filter (leave empty for all)"
+        required: false
+        default: ""
+
+env:
+  NODE_VERSION: "20"
+  TEST_ENV: ${{ github.event.inputs.environment || 'staging' }}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ── 1. Code quality gate ───────────────────────────────────────────────────
+  quality:
+    name: "Quality Gate (lint + typecheck)"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript type check
+        run: npm run typecheck
+
+      - name: ESLint
+        run: npm run lint
+
+      - name: Prettier format check
+        run: npm run format:check
+
+  # ── 2. Playwright — Shard 1/4 ─────────────────────────────────────────────
+  test-shard-1:
+    name: "Tests — Shard 1/4"
+    runs-on: ubuntu-latest
+    needs: quality
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: "npm"
+      - name: Install dependencies
+        run: npm ci
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium
+      - name: Create .env file
+        run: |
+          echo "TEST_ENV=${{ env.TEST_ENV }}" >> .env.staging
+          echo "BASE_URL=${{ secrets.BASE_URL || 'https://www.saucedemo.com' }}" >> .env.staging
+          echo "TEST_PASSWORD=${{ secrets.TEST_PASSWORD || 'secret_sauce' }}" >> .env.staging
+      - name: Run tests (shard 1/4)
+        run: npx playwright test --shard=1/4 ${{ github.event.inputs.test_tag && format('--grep {0}', github.event.inputs.test_tag) || '' }}
+        env:
+          CI: true
+          TEST_ENV: ${{ env.TEST_ENV }}
+      - name: Upload blob report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: blob-report-1
+          path: blob-report/
+          retention-days: 1
+
+  # ── 3. Playwright — Shard 2/4 ─────────────────────────────────────────────
+  test-shard-2:
+    name: "Tests — Shard 2/4"
+    runs-on: ubuntu-latest
+    needs: quality
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: "npm"
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Create .env file
+        run: |
+          echo "TEST_ENV=${{ env.TEST_ENV }}" >> .env.staging
+          echo "BASE_URL=${{ secrets.BASE_URL || 'https://www.saucedemo.com' }}" >> .env.staging
+          echo "TEST_PASSWORD=${{ secrets.TEST_PASSWORD || 'secret_sauce' }}" >> .env.staging
+      - name: Run tests (shard 2/4)
+        run: npx playwright test --shard=2/4
+        env:
+          CI: true
+          TEST_ENV: ${{ env.TEST_ENV }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: blob-report-2
+          path: blob-report/
+          retention-days: 1
+
+  # ── 4. Playwright — Shard 3/4 ─────────────────────────────────────────────
+  test-shard-3:
+    name: "Tests — Shard 3/4"
+    runs-on: ubuntu-latest
+    needs: quality
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: "npm"
+      - run: npm ci
+      - run: npx playwright install --with-deps firefox
+      - name: Create .env file
+        run: |
+          echo "TEST_ENV=${{ env.TEST_ENV }}" >> .env.staging
+          echo "BASE_URL=${{ secrets.BASE_URL || 'https://www.saucedemo.com' }}" >> .env.staging
+          echo "TEST_PASSWORD=${{ secrets.TEST_PASSWORD || 'secret_sauce' }}" >> .env.staging
+      - name: Run tests (shard 3/4)
+        run: npx playwright test --shard=3/4 --project=firefox
+        env:
+          CI: true
+          TEST_ENV: ${{ env.TEST_ENV }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: blob-report-3
+          path: blob-report/
+          retention-days: 1
+
+  # ── 5. Playwright — Shard 4/4 ─────────────────────────────────────────────
+  test-shard-4:
+    name: "Tests — Shard 4/4"
+    runs-on: ubuntu-latest
+    needs: quality
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: "npm"
+      - run: npm ci
+      - run: npx playwright install --with-deps webkit
+      - name: Create .env file
+        run: |
+          echo "TEST_ENV=${{ env.TEST_ENV }}" >> .env.staging
+          echo "BASE_URL=${{ secrets.BASE_URL || 'https://www.saucedemo.com' }}" >> .env.staging
+          echo "TEST_PASSWORD=${{ secrets.TEST_PASSWORD || 'secret_sauce' }}" >> .env.staging
+      - name: Run tests (shard 4/4)
+        run: npx playwright test --shard=4/4 --project=webkit
+        env:
+          CI: true
+          TEST_ENV: ${{ env.TEST_ENV }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: blob-report-4
+          path: blob-report/
+          retention-days: 1
+
+  # ── 6. Merge reports and publish ───────────────────────────────────────────
+  merge-reports:
+    name: "Merge & Publish Reports"
+    runs-on: ubuntu-latest
+    needs: [test-shard-1, test-shard-2, test-shard-3, test-shard-4]
+    if: always()
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: "npm"
+      - run: npm ci
+
+      - name: Download all blob reports
+        uses: actions/download-artifact@v4
+        with:
+          pattern: blob-report-*
+          path: all-blob-reports
+          merge-multiple: true
+
+      - name: Merge Playwright HTML reports
+        run: npx playwright merge-reports --reporter html ./all-blob-reports
+
+      - name: Upload merged HTML report
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-${{ github.run_id }}
+          path: playwright-report/
+          retention-days: 30
+
+      - name: Publish report to GitHub Pages
+        if: github.ref == 'refs/heads/main'
+        uses: peaceiris/actions-gh-pages@v3
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./playwright-report
+          destination_dir: reports/${{ github.run_number }}
+
+      - name: Notify Slack on failure
+        if: failure() && secrets.SLACK_WEBHOOK_URL != ''
+        uses: slackapi/slack-github-action@v1.26.0
+        with:
+          payload: |
+            {
+              "text": ":x: *Playwright Tests FAILED* on `${{ github.ref_name }}`\nRun: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            }
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+
+      - name: Notify Slack on success
+        if: success() && github.ref == 'refs/heads/main' && secrets.SLACK_WEBHOOK_URL != ''
+        uses: slackapi/slack-github-action@v1.26.0
+        with:
+          payload: |
+            {
+              "text": ":white_check_mark: *Playwright Tests PASSED* on `main`\nReport: ${{ secrets.REPORT_BASE_URL }}/reports/${{ github.run_number }}"
+            }
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
