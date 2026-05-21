@@ -2,8 +2,8 @@
 
 > A production-grade, enterprise-level test automation framework built with Playwright, TypeScript, CI/CD pipelines, and full DevOps integration.
 
-[![CI](https://github.com/your-org/enterprise-playwright-framework/actions/workflows/ci.yml/badge.svg)](https://github.com/your-org/enterprise-playwright-framework/actions/workflows/ci.yml)
-[![Nightly Regression](https://github.com/your-org/enterprise-playwright-framework/actions/workflows/nightly-regression.yml/badge.svg)](https://github.com/your-org/enterprise-playwright-framework/actions/workflows/nightly-regression.yml)
+[![CI](https://github.com/RohitGit0808/enterprise-playwright-framework/actions/workflows/ci.yml/badge.svg)](https://github.com/RohitGit0808/enterprise-playwright-framework/actions/workflows/ci.yml)
+[![Nightly Regression](https://github.com/RohitGit0808/enterprise-playwright-framework/actions/workflows/nightly-regression.yml/badge.svg)](https://github.com/RohitGit0808/enterprise-playwright-framework/actions/workflows/nightly-regression.yml)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.4-blue?logo=typescript)](https://www.typescriptlang.org/)
 [![Playwright](https://img.shields.io/badge/Playwright-1.44-green?logo=playwright)](https://playwright.dev)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
